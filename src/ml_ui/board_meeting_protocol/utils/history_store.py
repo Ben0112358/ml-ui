@@ -6,16 +6,32 @@ _MODES = {"writing", "reviewing"}
 
 
 class HistoryStoreError(RuntimeError):
-    pass
+    """Raised when history storage fails validation or file I/O."""
 
 
 def history_path(mode: str, root: str | None = None) -> Path:
+    """Return the JSON file path for a mode's saved history.
+
+    The file lives at ``<root>/.local/board_meeting_protocol/<mode>.json``,
+    falling back to ``ML_HOMELAB_ROOT`` when ``root`` is None. Raises
+    HistoryStoreError if ``mode`` is not ``"writing"`` or ``"reviewing"``
+    or if the resolved root is empty.
+    """
     if mode not in _MODES:
         raise HistoryStoreError("mode must be writing or reviewing")
     return _store_dir(root) / f"{mode}.json"
 
 
 def save_history(mode: str, rows: list[dict], root: str | None = None) -> None:
+    """Persist up to the first three history rows for ``mode``.
+
+    Each row is normalized to ``left`` and ``middle`` document parts (None
+    when incomplete) plus stripped ``feedback`` and ``note`` strings.
+    Creates the store directory with mode 0o700 and writes the file with
+    mode 0o600. Uses ``ML_HOMELAB_ROOT`` when ``root`` is None. Raises
+    HistoryStoreError if ``mode`` is invalid, no root is configured, or
+    writing fails.
+    """
     directory = _store_dir(root)
     path = history_path(mode, root)
     payload = {"rows": [_stored_row(row) for row in rows[:3]]}
@@ -28,6 +44,15 @@ def save_history(mode: str, rows: list[dict], root: str | None = None) -> None:
 
 
 def load_history(mode: str, root: str | None = None) -> list[dict] | None:
+    """Load saved history rows for ``mode``.
+
+    Returns None when no history file exists, or ``[]`` when the stored
+    JSON has no ``rows`` list. Otherwise returns each dict among the first
+    three entries of ``rows``, normalized the same way as
+    ``save_history``. Uses ``ML_HOMELAB_ROOT`` when ``root`` is None.
+    Raises HistoryStoreError if ``mode`` is invalid, no root is
+    configured, or the file cannot be read or parsed as JSON.
+    """
     path = history_path(mode, root)
     if not path.is_file():
         return None
@@ -42,6 +67,11 @@ def load_history(mode: str, root: str | None = None) -> list[dict] | None:
 
 
 def has_history(mode: str, root: str | None = None) -> bool:
+    """Return True if a saved history file exists for ``mode``.
+
+    Returns False when no file exists, ``mode`` is invalid, or no root is
+    configured, instead of raising HistoryStoreError.
+    """
     try:
         return history_path(mode, root).is_file()
     except HistoryStoreError:
