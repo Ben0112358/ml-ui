@@ -51,7 +51,17 @@ def endpoint_from_host_port(host: str, port: int) -> ServingEndpoint:
     return ServingEndpoint(scheme, host, port)  # type: ignore[arg-type]
 
 
-def _endpoint_from_parsed_url(raw: str) -> ServingEndpoint:
+def parse_serving_base_url(raw: str) -> ServingEndpoint:
+    """Parse and validate a serving base URL such as http://serving:8000.
+
+    Surrounding whitespace and trailing slashes are ignored. The scheme
+    must be http or https, the host must be 127.0.0.1, localhost, or
+    serving, and the URL must not contain credentials, a path, a query,
+    or a fragment. Without an explicit port, 80 (http) or 443 (https) is
+    used.
+
+    Raises ValueError if any of these checks fails.
+    """
     cleaned = raw.strip().rstrip("/")
     parsed = urlparse(cleaned)
     if parsed.scheme not in {"http", "https"}:
@@ -93,7 +103,7 @@ def default_serving_endpoint() -> ServingEndpoint:
     """
     explicit = os.environ.get("SERVING_URL", "").strip()
     if explicit:
-        return _endpoint_from_parsed_url(explicit)
+        return parse_serving_base_url(explicit)
     if os.path.exists("/.dockerenv"):
         return endpoint_from_host_port("serving", 8000)
     port_str = os.environ.get("SERVING_PORT", "8000").strip() or "8000"
@@ -104,20 +114,6 @@ def default_serving_endpoint() -> ServingEndpoint:
 
 def serving_base_url() -> str:
     return default_serving_endpoint().origin()
-
-
-def parse_serving_base_url(raw: str) -> ServingEndpoint:
-    """Parse and validate a serving base URL such as http://serving:8000.
-
-    Surrounding whitespace and trailing slashes are ignored. The scheme
-    must be http or https, the host must be 127.0.0.1, localhost, or
-    serving, and the URL must not contain credentials, a path, a query,
-    or a fragment. Without an explicit port, 80 (http) or 443 (https) is
-    used.
-
-    Raises ValueError if any of these checks fails.
-    """
-    return _endpoint_from_parsed_url(raw)
 
 
 def _validated_job_id(job_id: str) -> str:
